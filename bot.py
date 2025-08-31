@@ -83,6 +83,10 @@ class NodeConfig(StatesGroup):
     waiting_for_ip = State()
     waiting_for_password = State()
     waiting_for_ports = State()
+    
+class UserConfig(StatesGroup):
+    waiting_for_username_create = State()
+    waiting_for_username_remove = State()
 
 
 class NodeManagement(StatesGroup):
@@ -96,6 +100,8 @@ def get_main_keyboard():
             [KeyboardButton(text="🔧 Configure Node")],
             [KeyboardButton(text="📋 Nodes")],
             [KeyboardButton(text="📊 Statistics")],
+            [KeyboardButton(text="👤 Add user")],
+            [KeyboardButton(text="🇽 Remove user")],
             [KeyboardButton(text="❓ Help")],
         ],
         resize_keyboard=True,
@@ -178,6 +184,54 @@ Select the desired action from the keyboard below.
     )
 
 
+@dp.message(F.text == "👤 Add user")
+async def create_user(message: types.Message, state: FSMContext):
+    """Start node configuration"""
+    await message.answer(
+        "Enter the username:\n\n💡 Format: a-Z, 1-9",
+        reply_markup=get_cancel_keyboard(),
+    )
+    await state.set_state(UserConfig.waiting_for_username_create)
+    
+
+@dp.message(UserConfig.waiting_for_username_create)
+async def process_username_create(message: types.Message, state: FSMContext):
+    username = message.text.strip()
+    if not username:
+        await message.answer(
+                "❌ Invalid username",
+                reply_markup=get_cancel_keyboard(),
+            )
+        return
+    
+    user = marzban_api.create_user(username)
+    await message.answer(f"👤 User: {user['username']} created \n\nLink: {user['subscription_url']}", reply_markup=get_main_keyboard())
+    await state.clear()
+    
+@dp.message(F.text == "🇽 Remove user")
+async def remove_user(message: types.Message, state: FSMContext):
+    """Start node configuration"""
+    await message.answer(
+        "Enter the username:\n\n💡 Format: a-Z, 1-9",
+        reply_markup=get_cancel_keyboard(),
+    )
+    await state.set_state(UserConfig.waiting_for_username_remove)
+    
+
+@dp.message(UserConfig.waiting_for_username_remove)
+async def process_username_remove(message: types.Message, state: FSMContext):
+    username = message.text.strip()
+    if not username:
+        await message.answer(
+                "❌ Invalid username",
+                reply_markup=get_cancel_keyboard(),
+            )
+        return
+    
+    marzban_api.delete_user(username)
+    await message.answer(f"👤 User: {username} deleted", reply_markup=get_main_keyboard())
+    await state.clear()
+    
 @dp.message(F.text == "🔧 Configure Node")
 async def configure_node_start(message: types.Message, state: FSMContext):
     """Start node configuration"""

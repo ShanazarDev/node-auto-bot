@@ -9,3 +9,4 @@
 *.pyzw
 *.cpython-311.pyc
 bot.log
+gcp/

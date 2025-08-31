@@ -1,7 +1,10 @@
+import random
 import requests
 import json
 import os
 from dotenv import load_dotenv
+from uuid import uuid4
+from utils import add_client_config, remove_client_config
 
 load_dotenv()
 
@@ -18,6 +21,7 @@ class NodeSetup:
         self.auth_url = f"{self.main_url}/api/admin/token"
         self.node_url = f"{self.main_url}/api/node"
         self.nodes_url = f"{self.main_url}/api/nodes"
+        self.user_url = f"{self.main_url}/api/user"
         self.token = ""
 
     def _auth(self) -> None:
@@ -87,6 +91,72 @@ class NodeSetup:
         else:
             raise Exception(f"Node deletion failed: {node.text}")
 
+    def get_user(self, username: str) -> dict:
+        user = requests.get(
+            f"{self.user_url}/{username}",
+            headers={"Authorization": f"Bearer {self.token}"},
+            timeout=10,
+        )
+        if user.status_code == 200:
+            return user.json()
+        elif user.status_code == 401:
+            self._auth()
+            return self.get_user(username)
+        else:
+            raise Exception(f"User retrieval failed: {user.text}")
+
+    def create_user(self, username: str) -> dict:
+        client_uuid = str(uuid4())
+        user_data = {
+            "username": username + "-" + str(random.randint(1, 30)),
+            "status": "active",
+            "expire": 0,
+            "data_limit": 0,
+            "data_limit_reset_strategy": "no_reset",
+            "proxies": {"vless": {"id": client_uuid}},
+            "inbounds": {"vless": ["VLESS WS TLS"]},
+            "note": "",
+            "on_hold_timeout": 0,
+            "on_hold_expire_duration": 0,
+            "next_plan": {
+                "add_remaining_traffic": False,
+                "data_limit": 0,
+                "expire": 0,
+                "fire_on_either": False,
+            },
+        }
+        user = requests.post(
+            f"{self.user_url}",
+            headers={"Authorization": f"Bearer {self.token}"},
+            data=json.dumps(user_data),
+            timeout=10,
+        )
+        if user.status_code == 200:
+            resp = user.json()
+            add_client_config(resp["proxies"]["vless"]["id"])
+            return resp
+        elif user.status_code == 401:
+            self._auth()
+            return self.create_user(username)
+        else:
+            raise Exception(f"User creation failed: {user.text}")
+
+    def delete_user(self, username: str) -> dict:
+        client_uuid = self.get_user(username)["proxies"]["vless"]["id"]
+        user = requests.delete(
+            f"{self.user_url}/{username}",
+            headers={"Authorization": f"Bearer {self.token}"},
+            timeout=10,
+        )
+        if user.status_code == 200:
+            remove_client_config(client_uuid)
+            return user.json()
+        elif user.status_code == 401:
+            self._auth()
+            return self.delete_user(username)
+        else:
+            raise Exception(f"User deletion failed: {user.text}")
+
 
 if __name__ == "__main__":
     node = NodeSetup(
@@ -94,4 +164,4 @@ if __name__ == "__main__":
         os.getenv("MARZBAN_PASSWORD"),
         os.getenv("MARZBAN_URL"),
     )
-    print(node.get_nodes())
+    print(node.create_user("test12"))

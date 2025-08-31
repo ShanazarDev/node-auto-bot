@@ -1,9 +1,16 @@
+import json
 import os
 import tempfile
+from pathlib import Path
 from fabric import Connection
 from typing import Dict, Any
-
+from git import Repo
 import requests
+from dotenv import load_dotenv
+
+load_dotenv()
+
+BASE_DIR = Path(__file__).resolve().parent
 
 
 class ServerManager:
@@ -175,3 +182,74 @@ def get_geo_ip(ip: str) -> str:
             return "Ghost"
     else:
         return "Ghost"
+
+
+def update_git() -> bool:
+    repo_dir = "gcp/gcp-v"
+    repo = Repo(repo_dir)
+    origin = repo.remote(name="origin")
+    origin.set_url(os.getenv("GIT_URL"))
+    repo.git.add(A=True)
+    repo.index.commit("Автообновление")
+    origin.push()
+
+
+
+def get_config_json():
+    config = os.path.join(BASE_DIR, "gcp/gcp-v") + "/config.json"
+    with open(config, "r", encoding="utf-8") as f:
+        config = json.load(f)
+        return config
+
+
+def save_config(new_config: Dict) -> bool:
+    try:
+        config = os.path.join(BASE_DIR, "gcp/gcp-v") + "/config.json"
+        with open(config, "w", encoding="utf-8") as f:
+            json.dump(new_config, f, indent=2, ensure_ascii=False)
+        update_git()
+        return True
+    except Exception as e:
+        return False
+
+
+def add_client_config(uuid: str) -> bool:
+    config = get_config_json()
+
+    new_client = {
+        "id": uuid,
+        "level": 0
+    }
+    
+    if "inbounds" in config and len(config["inbounds"]) > 0:
+        if "clients" not in config["inbounds"][0]["settings"]:
+            config["inbounds"][0]["settings"]["clients"] = []
+        
+        config["inbounds"][0]["settings"]["clients"].append(new_client)
+        
+        return save_config(config)
+        
+    return None
+
+def remove_client_config(uuid: str) -> bool:
+    try:
+        config = get_config_json()
+        if not config:
+            return False
+        
+        if "inbounds" in config and len(config["inbounds"]) > 0:
+            clients = config["inbounds"][0]["settings"].get("clients", [])
+            
+            for i, client in enumerate(clients):
+                if client.get("id") == uuid:
+                    removed_client = clients.pop(i)
+                    print(removed_client)
+                    if save_config(config):
+                        return True
+                    break
+        
+        return False
+    except Exception as e:
+        return False
+    
+    
